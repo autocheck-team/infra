@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker-pods
+  annotations: {argocd.argoproj.io/sync-wave: "-3"}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/name: worker}
+  ports: [{name: metrics, port: 9100}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: keda-metrics
+  annotations: {argocd.argoproj.io/sync-wave: "-3"}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: prometheus}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: keda}
+      ports: [{protocol: TCP, port: 9090}]
+---
+{{ include "ac.deployment" (dict "name" "node-metrics" "wave" "2") }}
+      containers:
+        - name: node-exporter
+          image: prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3
+          args: [--collector.disable-defaults, --collector.cpu, --collector.meminfo]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          readinessProbe:
+            httpGet: {path: /metrics, port: 9100}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: capacity-dashboard
+  annotations: {argocd.argoproj.io/sync-wave: "-3"}
+data:
+  capacity.json: |
+{{ .Files.Get "capacity.json" | indent 4 }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: judge
+  annotations: {argocd.argoproj.io/sync-wave: "4"}
+spec:
+  scaleTargetRef:
+    name: worker
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  pollingInterval: 5
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 90
+          policies: [{type: Pods, value: 1, periodSeconds: 30}]
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies: [{type: Pods, value: 3, periodSeconds: 15}]
+  triggers:
+    - type: prometheus
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://prometheus.autocheck.svc.cluster.local:9090
+        # Every worker observes the same database queue, including jobs in flight.
+        query: sum(max by (state) (autocheck_judge_queue_depth{job="worker"}))
+        threshold: "2"
+        ignoreNullValues: "false"

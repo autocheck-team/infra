@@ -31,3 +31,43 @@ k9s -n autocheck
 ```
 
 Ожидаются `Synced`, `Healthy`, восемь готовых подов и шесть томов в состоянии `Bound`. При ошибке сначала проверьте Actions для `main`, затем события в Argo CD. Прямые изменения ресурсов могут быть перезаписаны self-heal. Автоматическое удаление ресурсов по исчезновению из Git отключено. Для отката кода верните изменение через PR. Перед восстановлением старой базы сохраните актуальные данные и проверьте совместимость схемы. Не запускайте старый Compose параллельно с рабочим стендом.
+
+## Очередь и автоскейлинг на одном узле
+
+До шага 5 установите KEDA и пользовательский slice системного менеджера
+systemd для UID rootless Docker. Для уже работающего стенда обновите
+AppProject и Application до синхронизации чарта. Эти ресурсы находятся
+за пределами namespace приложения.
+
+```bash
+helm upgrade --install keda keda --repo https://kedacore.github.io/charts \
+  --version 2.21.2 --namespace keda --create-namespace \
+  --set watchNamespace=autocheck --wait --timeout 15m
+install -Dm644 k8s/platform/autocheck.slice ~/.config/systemd/user/autocheck.slice
+systemctl --user daemon-reload
+systemctl --user start autocheck.slice
+systemctl --user show autocheck.slice -p CPUQuotaPerSecUSec -p MemoryMax
+kubectl apply -f k8s/platform/application.yaml
+```
+
+Контейнеры заданий входят в autocheck.slice через SANDBOX_CGROUP_PARENT.
+Нужны cgroup v2, драйвер systemd, делегирование cpu и memory пользователю
+и backend с поддержкой этого параметра. Для самого Docker daemon и компонентов
+Kubernetes нужны ресурсы сверх указанного бюджета. Общий предел песочниц
+составляет 6 CPU и 8 ГиБ. Каждый из 1–4 воркеров ограничен 500m и 1 ГиБ.
+В сумме при четырёх воркерах это 8 CPU и 12 ГиБ. Отдельные пулы playground
+и генераций используют те же лимиты. На сервере должен быть включён linger.
+
+Один воркер обслуживает две посылки. KEDA читает общее число ожидающих
+и выполняемых проверок, выбирая максимум по репликам для каждого состояния.
+При сокращении работает окно стабилизации 90 секунд и снимается максимум
+одна реплика за 30 секунд. Argo CD оставляет поле replicas контроллеру HPA.
+Если метрики недоступны, проверьте доступ KEDA к Prometheus и состояние DNS.
+Графики и оповещения доступны в Grafana на /d/judge-capacity и в Prometheus
+на /alerts. Внешние получатели не настроены.
+
+```bash
+kubectl -n autocheck get scaledobject,hpa,deployment
+kubectl -n autocheck describe scaledobject judge
+systemctl --user status autocheck.slice
+```

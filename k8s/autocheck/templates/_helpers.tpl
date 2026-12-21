@@ -6,7 +6,9 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: {{ .wave | quote }}
 spec:
+  {{- if ne .name "worker" }}
   replicas: 1
+  {{- end }}
   {{- if or (eq .name "api") (eq .name "frontend") }}
   minReadySeconds: 5
   strategy:

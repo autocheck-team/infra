@@ -1,0 +1,28 @@
+groups:
+  - name: capacity
+    rules:
+      - alert: JudgeQueueHigh
+        expr: max(autocheck_judge_queue_depth{state="waiting"}) >= 16
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: "Очередь проверок не успевает обработать посылки"}
+      - alert: JudgeMetricsMissing
+        expr: (time() - max(autocheck_judge_queue_updated_timestamp_seconds) > 30) or absent(autocheck_judge_queue_updated_timestamp_seconds)
+        for: 30s
+        labels: {severity: critical}
+        annotations: {summary: "Нет актуальных данных очереди проверок"}
+      - alert: NodeMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.15
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "На сервере осталось меньше 15% доступной памяти"}
+      - alert: NodeCPUBusy
+        expr: avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) < 0.1
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "Загрузка CPU на сервере превысила 90%"}
+      - alert: NodeMetricsMissing
+        expr: absent(up{job="node"} == 1)
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "Метрики сервера недоступны"}

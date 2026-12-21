@@ -30,6 +30,14 @@
       containers:
         - name: worker
           image: ghcr.io/autocheck-team/backend-worker:sha-{{ .Values.backend.revision }}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 1Gi}
+          env:
+            - {name: WORKER_CONCURRENCY, value: "2"}
+            - {name: WORKER_POLL_INTERVAL, value: "250ms"}
+            - {name: METRICS_POLL_INTERVAL, value: "2s"}
+            - {name: SANDBOX_CGROUP_PARENT, value: "autocheck.slice"}
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000
