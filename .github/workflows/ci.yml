@@ -20,3 +20,32 @@ jobs:
           docker compose -f compose.yaml -f compose.local.yaml config -q --no-interpolate
       - name: SeaweedFS S3 config is valid JSON
         run: jq empty deploy/seaweedfs/s3.json
+      - name: Validate the home cluster chart
+        run: |
+          set -euo pipefail
+          args=(
+            --set-string "backend.revision=$GITHUB_SHA"
+            --set-string "frontend.revision=$GITHUB_SHA"
+            --set-string "frontend.artifact=$GITHUB_SHA"
+            --set-string "frontend.sha256=$(printf test | sha256sum | cut -d' ' -f1)"
+          )
+          helm lint --strict k8s/autocheck "${args[@]}"
+          helm template autocheck k8s/autocheck -n autocheck "${args[@]}" > "$RUNNER_TEMP/rendered.yaml"
+          python3 k8s/platform/storage.py | jq -e 'all(.items[] | select(.kind=="PersistentVolume"); .spec.persistentVolumeReclaimPolicy=="Retain")'
+          python3 -m py_compile k8s/platform/*.py
+          bash -n k8s/platform/*.sh
+
+  publish-home:
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Promote validated chart
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          git push origin "$GITHUB_SHA:refs/heads/home-release"

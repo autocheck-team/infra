@@ -1,0 +1,18 @@
+global:
+  image:
+    tag: v3.6.7
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  enabled: false
+configs:
+  cm:
+    timeout.reconciliation: 90s
+    timeout.reconciliation.jitter: 15s
+  params:
+    server.insecure: false
+server:
+  service:
+    type: ClusterIP

@@ -1,0 +1,22 @@
+# Revisions come from CI via the two Git sources in application.yaml.
+backend:
+  revision: ""
+frontend:
+  revision: ""
+  artifact: ""
+  sha256: ""
+runnerSocket: /run/autocheck-runner/docker.sock
+services:
+  postgres: {sql: 5432}
+  keycloak: {http: 8080}
+  seaweedfs: {s3: 8333}
+  api: {http: 8080, grpc: 9090, metrics: 9100}
+  worker: {metrics: 9100}
+  frontend: {http: 8080}
+  prometheus: {http: 9090}
+  grafana: {http: 3000}
+routes:
+  web: {service: frontend, port: 8080}
+  api: {service: api, port: 8080}
+  identity: {service: keycloak, port: 8080}
+  storage: {service: seaweedfs, port: 8333}

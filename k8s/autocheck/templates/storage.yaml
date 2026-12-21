@@ -1,0 +1,51 @@
+{{ include "ac.deployment" (dict "name" "postgres" "wave" "-2") }}
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          envFrom:
+            - secretRef: {name: postgres-env}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, autocheck, -d, autocheck]}
+            periodSeconds: 4
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: pgdata}
+---
+{{ include "ac.deployment" (dict "name" "keycloak" "wave" "-2") }}
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8.2-2
+          args: [start-dev]
+          envFrom:
+            - secretRef: {name: keycloak-env}
+          resources:
+            requests: {memory: 512Mi, cpu: 100m}
+            limits: {memory: 2Gi}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: 9000}
+            timeoutSeconds: 4
+            periodSeconds: 5
+          volumeMounts:
+            - {name: data, mountPath: /opt/keycloak/data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: keycloakdata}
+---
+{{ include "ac.deployment" (dict "name" "seaweedfs" "wave" "-2") }}
+      containers:
+        - name: seaweedfs
+          image: chrislusf/seaweedfs:4.53
+          args: [server, -dir=/data, -s3, -s3.port=8333, -s3.config=/etc/seaweedfs/s3.json]
+          readinessProbe:
+            tcpSocket: {port: 8333}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: s3, mountPath: /etc/seaweedfs/s3.json, subPath: s3.json, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: seaweeddata}
+        - name: s3
+          secret: {secretName: s3-config}

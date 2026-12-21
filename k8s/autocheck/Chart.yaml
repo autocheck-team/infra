@@ -1,0 +1,5 @@
+apiVersion: v2
+name: autocheck
+description: AutoCheck single-node deployment with existing persistent volumes
+version: 0.1.0
+type: application

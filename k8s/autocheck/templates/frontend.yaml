@@ -1,0 +1,55 @@
+{{- if not (and (regexMatch "^[0-9a-f]{40}$" .Values.frontend.revision) (regexMatch "^[0-9a-f]{40}$" .Values.frontend.artifact) (regexMatch "^[0-9a-f]{64}$" .Values.frontend.sha256)) }}{{ fail "CI release metadata is required for frontend" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spa-nginx
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+data:
+  default.conf: |
+    server {
+      listen 8080;
+      root /usr/share/nginx/html;
+      location / { try_files $uri $uri/ /index.html; }
+      location = /index.html { add_header Cache-Control no-cache; }
+      location /assets/ { try_files $uri =404; }
+    }
+---
+{{ include "ac.deployment" (dict "name" "frontend" "wave" "1" "fsGroup" 100) }}
+      initContainers:
+        - name: download
+          image: curlimages/curl:8.17.0
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              file=/cache/{{ .Values.frontend.sha256 }}.tgz
+              valid() { echo "{{ .Values.frontend.sha256 }}  $1" | sha256sum -c - >/dev/null 2>&1; }
+              if ! valid "$file"; then
+                curl -fsSL --retry 5 --connect-timeout 12 --max-time 150 -o /cache/incoming \
+                "https://raw.githubusercontent.com/autocheck-team/frontend/{{ .Values.frontend.artifact }}/site.tar.gz"
+                valid /cache/incoming
+                mv /cache/incoming "$file"
+              fi
+              tar -xzf "$file" -C /site
+              test -s /site/index.html
+          volumeMounts:
+            - {name: cache, mountPath: /cache}
+            - {name: site, mountPath: /site}
+      containers:
+        - name: frontend
+          image: nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
+          env:
+            - {name: BUILD_REVISION, value: {{ .Values.frontend.revision | quote }}}
+          readinessProbe:
+            httpGet: {path: /index.html, port: 8080}
+            periodSeconds: 4
+          volumeMounts:
+            - {name: site, mountPath: /usr/share/nginx/html, readOnly: true}
+            - {name: nginx, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - name: cache
+          persistentVolumeClaim: {claimName: site}
+        - name: site
+          emptyDir: {}
+        - name: nginx
+          configMap: {name: spa-nginx}

@@ -1,0 +1,54 @@
+{{- range $name, $ports := .Values.services }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+    {{- range $label, $port := $ports }}
+    - {name: {{ $label }}, port: {{ $port }}, targetPort: {{ $port }}}
+    {{- end }}
+{{- end }}
+{{- range $entrypoint, $route := .Values.routes }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $entrypoint }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: {{ $entrypoint | quote }}
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $route.service }}
+                port: {number: {{ $route.port }}}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cluster-internal
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+{{- /* Local health probes and ClusterIP connections from the node remain available. */}}
