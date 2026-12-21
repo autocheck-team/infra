@@ -13,6 +13,7 @@ spec:
       namespace: autocheck
   namespaceResourceWhitelist:
     - {group: apps, kind: Deployment}
+    - {group: keda.sh, kind: ScaledObject}
     - {group: "", kind: Service}
     - {group: "", kind: ConfigMap}
     - {group: networking.k8s.io, kind: Ingress}
@@ -43,6 +44,11 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: autocheck
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: worker
+      jsonPointers: [/spec/replicas]
   syncPolicy:
     automated:
       prune: false
@@ -51,4 +57,4 @@ spec:
       limit: 6
       backoff: {duration: 15s, factor: 2, maxDuration: 3m}
     syncOptions:
-      - ApplyOutOfSyncOnly=true
+      - ApplyOutOfSyncOnly=true, RespectIgnoreDifferences=true

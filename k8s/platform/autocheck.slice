@@ -1,0 +1,11 @@
+[Unit]
+Description=Shared budget for AutoCheck sandbox containers
+
+[Slice]
+CPUAccounting=yes
+MemoryAccounting=yes
+CPUQuota=600%
+MemoryHigh=7G
+MemoryMax=8G
+MemorySwapMax=0
+TasksMax=4096

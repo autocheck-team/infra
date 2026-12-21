@@ -5,15 +5,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-3"
 data:
-  prometheus.yml: |
-    global:
-      scrape_interval: 15s
-      scrape_timeout: 5s
-    scrape_configs:
-      - job_name: api
-        static_configs: [{targets: ['api:9100']}]
-      - job_name: worker
-        static_configs: [{targets: ['worker:9100']}]
+{{ (.Files.Glob "metrics/*.yml").AsConfig | indent 2 }}
   datasources.yaml: |
     apiVersion: 1
     datasources:
@@ -36,6 +28,9 @@ data:
       containers:
         - name: prometheus
           image: prom/prometheus:v3.7.3
+          env:
+            - name: CONFIG_REVISION
+              value: {{ (.Files.Glob "metrics/*.yml").AsConfig | sha256sum | quote }}
           args:
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus
@@ -75,6 +70,9 @@ data:
         - name: config
           configMap: {name: metrics}
         - name: dashboard
-          configMap: {name: autocheck-dashboard}
+          projected:
+            sources:
+              - configMap: {name: autocheck-dashboard}
+              - configMap: {name: capacity-dashboard}
         - name: data
           persistentVolumeClaim: {claimName: grafana}

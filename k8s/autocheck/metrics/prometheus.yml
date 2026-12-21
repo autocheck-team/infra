@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 5s
+  evaluation_interval: 10s
+rule_files: [/etc/prometheus/capacity.rules.yml]
+scrape_configs:
+  - job_name: api
+    static_configs: [{targets: ['api:9100']}]
+  - job_name: worker
+    scrape_interval: 3s
+    scrape_timeout: 2s
+    dns_sd_configs:
+      - names: [worker-pods.autocheck.svc.cluster.local]
+        type: A
+        port: 9100
+        refresh_interval: 5s
+  - job_name: node
+    static_configs: [{targets: ['node-metrics:9100']}]

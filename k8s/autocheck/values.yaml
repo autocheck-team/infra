@@ -12,6 +12,7 @@ services:
   seaweedfs: {s3: 8333}
   api: {http: 8080, grpc: 9090, metrics: 9100}
   worker: {metrics: 9100}
+  node-metrics: {metrics: 9100}
   frontend: {http: 8080}
   prometheus: {http: 9090}
   grafana: {http: 3000}
