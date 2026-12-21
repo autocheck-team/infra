@@ -1,0 +1,30 @@
+[Unit]
+Description=Isolated rootless Docker for AutoCheck submissions
+After=user@1000.service network-online.target
+Requires=user@1000.service
+[Service]
+Type=notify
+NotifyAccess=all
+User=1000
+Group=1000
+Delegate=yes
+Restart=always
+RestartSec=8
+KillMode=mixed
+TimeoutStartSec=180
+Environment=HOME=/var/lib/autocheck-runner
+Environment=XDG_RUNTIME_DIR=/run/autocheck-runner
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_MTU=1280
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+StateDirectory=autocheck-runner
+RuntimeDirectory=autocheck-runner
+StateDirectoryMode=0700
+RuntimeDirectoryMode=0700
+ProtectHome=tmpfs
+BindReadOnlyPaths=/run/user/1000/bus
+PrivateTmp=yes
+InaccessiblePaths=-/var/lib/rancher -/etc/rancher -/var/lib/kubelet -/run/k3s -/var/lib/autocheck
+WorkingDirectory=/var/lib/autocheck-runner
+ExecStart=/usr/bin/dockerd-rootless.sh --exec-opt native.cgroupdriver=systemd
+[Install]
+WantedBy=multi-user.target

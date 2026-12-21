@@ -1,0 +1,30 @@
+service:
+  spec:
+    type: ClusterIP
+providers:
+  kubernetesCRD:
+    enabled: false
+  kubernetesIngress:
+    namespaces: [autocheck]
+    publishedService:
+      enabled: false
+    ingressEndpoint:
+      ip: "127.0.0.1"
+ports:
+  web:
+    exposedPort: 5173
+  api:
+    port: 18080
+    exposedPort: 8080
+    expose:
+      default: true
+  identity:
+    port: 18180
+    exposedPort: 8180
+    expose:
+      default: true
+  storage:
+    port: 18333
+    exposedPort: 8333
+    expose:
+      default: true

@@ -1,0 +1,54 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: autocheck
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/autocheck-team/infra.git
+    - https://github.com/autocheck-team/backend.git
+    - https://github.com/autocheck-team/frontend.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: autocheck
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: "", kind: Service}
+    - {group: "", kind: ConfigMap}
+    - {group: networking.k8s.io, kind: Ingress}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: autocheck
+  namespace: argocd
+spec:
+  project: autocheck
+  sources:
+    - repoURL: https://github.com/autocheck-team/infra.git
+      targetRevision: home-release
+      path: k8s/autocheck
+      helm:
+        releaseName: autocheck
+        valueFiles:
+          - $backend/home.yaml
+          - $frontend/home.yaml
+    - repoURL: https://github.com/autocheck-team/backend.git
+      targetRevision: home-release
+      ref: backend
+    - repoURL: https://github.com/autocheck-team/frontend.git
+      targetRevision: home-release
+      ref: frontend
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: autocheck
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 6
+      backoff: {duration: 15s, factor: 2, maxDuration: 3m}
+    syncOptions:
+      - ApplyOutOfSyncOnly=true

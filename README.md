@@ -151,3 +151,7 @@ Alloy живут в отдельных named volumes. `monitoring-down` сохр
 публикации PostgreSQL на 5432. Это не требует менять `compose.local.yaml`.
 Конфигурация сбора Docker-логов следует
 [официальному примеру Alloy](https://grafana.com/docs/alloy/latest/monitor/monitor-docker-containers/).
+
+## Домашний Kubernetes
+
+[Чарт, публикация релизов и проверка Argo CD](k8s/README.md).

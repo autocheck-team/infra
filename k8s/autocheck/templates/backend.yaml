@@ -1,0 +1,49 @@
+{{- if not (regexMatch "^[0-9a-f]{40}$" .Values.backend.revision) }}{{ fail "backend.revision must be a full Git SHA" }}{{ end }}
+{{ include "ac.deployment" (dict "name" "api" "wave" "0") }}
+      initContainers:
+        - name: wait-postgres
+          image: postgres:18-alpine
+          command: [sh, -ec, "until pg_isready -h postgres -U autocheck -d autocheck -t 3; do sleep 2; done"]
+        - name: migrate
+          image: ghcr.io/autocheck-team/backend-migrate:sha-{{ .Values.backend.revision }}
+          args: ["up"]
+          envFrom:
+            - secretRef: {name: backend-env}
+      containers:
+        - name: api
+          image: ghcr.io/autocheck-team/backend-api:sha-{{ .Values.backend.revision }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          envFrom:
+            - secretRef: {name: backend-env}
+          readinessProbe:
+            httpGet: {path: /readyz, port: 8080}
+            periodSeconds: 4
+            timeoutSeconds: 3
+---
+{{ include "ac.deployment" (dict "name" "worker" "wave" "1") }}
+      initContainers:
+        - name: wait-postgres
+          image: postgres:18-alpine
+          command: [sh, -ec, "until pg_isready -h postgres -U autocheck -d autocheck -t 3; do sleep 2; done"]
+      containers:
+        - name: worker
+          image: ghcr.io/autocheck-team/backend-worker:sha-{{ .Values.backend.revision }}
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          readinessProbe:
+            httpGet: {path: /metrics, port: 9100}
+            periodSeconds: 5
+          envFrom:
+            - secretRef: {name: backend-env}
+          volumeMounts:
+            - {name: sandbox, mountPath: /var/run/docker.sock}
+      volumes:
+        - name: sandbox
+          hostPath:
+            path: {{ .Values.runnerSocket | quote }}
+            type: Socket
